@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Binance Volume Monitor - Multi-TF</title>
+<style>
+:root {
+  --bg:     #080c18; --bg2: #0d1221; --bg3: #111828;
+  --border: #1a2438; --bdr2: #243050;
+  --text:   #ffffff; --dim:  #8899bb;
+  --green:  #00d4a8; --red:  #ff3d6a;
+  --yellow: #f5c518; --blue: #3d8eff;
+  --orange: #ff8c00; --cyan: #00bcd4;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: 'Consolas','Courier New',monospace;
+  font-size: 12px; min-height: 100vh;
+}
+::-webkit-scrollbar { width:6px; height:6px; }
+::-webkit-scrollbar-track  { background: var(--bg); }
+::-webkit-scrollbar-thumb  { background: var(--bdr2); border-radius:3px; }
+
+/* ── HEADER ── */
+#hdr {
+  background: var(--bg2); border-bottom:1px solid var(--border);
+  padding: 0 14px; height:44px;
+  display:flex; align-items:center; gap:12px;
+  position:sticky; top:0; z-index:200; user-select:none;
+}
+.logo { font-size:13px; font-weight:bold; color:var(--cyan); letter-spacing:2px; }
+.sep  { color:var(--bdr2); }
+.btc-box {
+  display:flex; align-items:center; gap:7px;
+  background:var(--bg3); border:1px solid var(--border);
+  padding:4px 10px; border-radius:4px;
+}
+.btc-lbl { font-size:9px; color:var(--dim); letter-spacing:1px; }
+#btc-price { font-size:14px; font-weight:bold; min-width:90px; }
+#btc-dir {
+  font-size:10px; font-weight:bold;
+  padding:2px 7px; border-radius:3px; letter-spacing:.5px;
+}
+#btc-dir.bullish { background:rgba(0,212,168,.18); color:var(--green); border:1px solid rgba(0,212,168,.3); }
+#btc-dir.bearish { background:rgba(255,61,106,.18); color:var(--red);   border:1px solid rgba(255,61,106,.3); }
+#btc-dir.neutral { background:rgba(74,90,122,.25);  color:var(--dim);   border:1px solid var(--border); }
+.chip { font-size:10px; color:var(--dim); white-space:nowrap; }
+.chip b { color:var(--text); font-weight:normal; }
+.chip .g { color:var(--green); }
+.chip .r { color:var(--red); }
+.chip .y { color:var(--yellow); }
+#status-wrap { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:10px; color:var(--dim); }
+.dot { width:7px; height:7px; border-radius:50%; background:var(--dim); flex-shrink:0; }
+.dot.live    { background:var(--green); animation:pulse 2.2s ease-in-out infinite; }
+.dot.loading { background:var(--yellow); animation:pulse .9s ease-in-out infinite; }
+.dot.error   { background:var(--red); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+
+/* ── FILTER BAR ── */
+#fbar {
+  background:var(--bg2); border-bottom:1px solid var(--border);
+  padding:5px 14px; display:flex; gap:14px; flex-wrap:wrap;
+  font-size:10px; color:var(--dim);
+  position:sticky; top:44px; z-index:199;
+  align-items:center;
+}
+.ftag { background:var(--bg3); border:1px solid var(--border); padding:2px 7px; border-radius:3px; color:var(--text); }
+#fsum { margin-left:auto; color:var(--cyan); }
+.prof-chip {
+  font-size:9px; background:var(--bg3); border:1px solid var(--bdr2);
+  padding:2px 7px; border-radius:3px; display:inline-flex; gap:8px;
+}
+.prof-chip .ptf { display:inline-flex; align-items:center; gap:3px; }
+.prof-chip .ptf .pct { font-weight:bold; }
+
+/* ── POSITIONS PANEL ── */
+#pos-panel { display:none; margin:8px 8px 0; background:var(--bg2); border:1px solid var(--bdr2); border-radius:5px; overflow:hidden; }
+.pan-hdr { padding:7px 12px; font-size:10px; color:var(--dim); letter-spacing:1.2px; text-transform:uppercase; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.pan-dot { width:6px; height:6px; border-radius:50%; background:var(--orange); animation:pulse 1.5s ease-in-out infinite; }
+#pos-grid { display:flex; flex-wrap:wrap; gap:8px; padding:8px; }
+.pcard { background:var(--bg3); border:1px solid var(--border); border-radius:4px; padding:9px 12px; min-width:210px; max-width:260px; flex:1; }
+.pcard.long  { border-left:3px solid var(--green); }
+.pcard.short { border-left:3px solid var(--red); }
+.pcard.closed-card { border-left:3px solid var(--dim); opacity:.65; }
+.pb { font-size:9px; font-weight:bold; padding:2px 6px; border-radius:3px; letter-spacing:.5px; }
+.pb.long  { background:rgba(0,212,168,.18); color:var(--green); }
+.pb.short { background:rgba(255,61,106,.18); color:var(--red); }
+.pb.cls   { background:rgba(74,90,122,.2);  color:var(--dim); }
+.prow { display:flex; justify-content:space-between; margin-top:5px; font-size:10px; color:var(--dim); }
+.ppnl { font-size:14px; font-weight:bold; margin-top:4px; }
+.tbar-bg { height:3px; background:var(--border); border-radius:2px; overflow:hidden; margin-top:6px; }
+.tbar-fill { height:100%; border-radius:2px; background:linear-gradient(90deg,var(--green) 0%,var(--yellow) 60%,var(--red) 100%); transition:width .6s ease; }
+.tbar-lbl { font-size:9px; color:var(--dim); margin-top:2px; }
+.tf-badge { font-size:8px; padding:1px 4px; border-radius:2px; background:var(--bg2); color:var(--dim); border:1px solid var(--border); display:inline-block; margin-right:2px; }
+.tf-badge.act { background:rgba(0,212,168,.12); color:var(--green); border-color:rgba(0,212,168,.25); }
+
+/* ── TABLE ── */
+#main { padding:8px; }
+.mtbl { width:100%; border-collapse:collapse; table-layout:fixed; }
+.mtbl th {
+  background:var(--bg2); color:var(--dim);
+  padding:6px 5px; text-align:right;
+  font-weight:normal; font-size:9px; letter-spacing:.6px; text-transform:uppercase;
+  border-bottom:1px solid var(--bdr2);
+  position:sticky; top:72px; z-index:100; white-space:nowrap;
+}
+.mtbl th.l { text-align:left; }
+.mtbl td {
+  padding:5px 5px; border-bottom:1px solid rgba(26,36,56,.6);
+  text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  vertical-align:middle;
+}
+.mtbl td.l { text-align:left; }
+.mtbl tr { transition:background .15s; }
+.mtbl tr:not(.depth-row):hover td { background:rgba(255,255,255,.02); }
+tr.r-btc { background:rgba(61,142,255,.04); }
+tr.r-btc td:first-child { border-left:2px solid var(--blue); }
+tr.r-buy  { background:rgba(0,212,168,.045); }
+tr.r-sell { background:rgba(255,61,106,.045); }
+@keyframes fBuy  { from{background:rgba(0,212,168,.28)} to{background:rgba(0,212,168,.045)} }
+@keyframes fSell { from{background:rgba(255,61,106,.28)} to{background:rgba(255,61,106,.045)} }
+tr.r-buy.fresh  { animation:fBuy  1.3s ease-out forwards; }
+tr.r-sell.fresh { animation:fSell 1.3s ease-out forwards; }
+tr.divrow td { background:var(--bg2); color:var(--dim); font-size:9px; letter-spacing:1.5px; text-transform:uppercase; padding:4px 8px; border-top:1px solid var(--bdr2); text-align:left; }
+
+/* ── DEPTH CHART ── */
+.depth-row { display:none; }
+.depth-row.open { display:table-row; }
+.depth-row td { padding:4px 8px 8px 40px; background:var(--bg); border-bottom:1px solid var(--border); }
+.depth-wrap { display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap; }
+.tv-canvas { border-radius:4px; background:var(--bg3); border:1px solid var(--border); cursor:crosshair; }
+.depth-stats { font-size:10px; color:var(--dim); display:flex; flex-direction:column; gap:3px; min-width:140px; padding:6px; background:var(--bg3); border:1px solid var(--border); border-radius:4px; }
+.depth-stats .ds-row { display:flex; justify-content:space-between; align-items:center; }
+.depth-stats .ds-v  { color:var(--text); font-weight:bold; }
+.depth-stats .ds-hint { font-size:9px; color:var(--dim); font-style:italic; text-align:center; margin-top:4px; }
+.depth-hdr { display:flex; align-items:center; gap:8px; margin-bottom:4px; }
+.depth-hdr span { font-size:9px; color:var(--dim); }
+.fs-btn {
+  background:var(--bg3); border:1px solid var(--border); color:var(--dim);
+  font-size:10px; padding:2px 8px; border-radius:3px; cursor:pointer;
+  transition:all .15s;
+}
+.fs-btn:hover { background:var(--bdr2); color:var(--text); }
+
+/* ── DEPTH TOGGLE ── */
+.depth-toggle-btn {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:20px; height:20px; cursor:pointer; user-select:none;
+  font-size:13px; color:var(--dim); border:none; border-radius:3px;
+  transition:all .15s; background:transparent;
+}
+.depth-toggle-btn:hover { background:var(--bg3); color:var(--cyan); }
+.depth-toggle-btn.open { color:var(--cyan); background:rgba(0,188,212,.1); }
+
+/* ── TF RATIO DISPLAY ── */
+.tf-ratios { display:inline-flex; gap:4px; font-size:10px; }
+.tf-ratio { display:inline-flex; align-items:center; gap:1px; }
+.tf-ratio .tf-lbl { font-size:7px; color:var(--dim); }
+.tf-ratio .tf-val { font-weight:bold; }
+.tf-ratio .tf-val.buy-spike  { color:var(--green); }
+.tf-ratio .tf-val.sell-spike { color:var(--red); }
+.tf-ratio .tf-val.elevated  { color:var(--yellow); }
+.tf-ratio .tf-val.normal    { color:var(--dim); }
+
+/* Spike column */
+.spike-cell { display:flex; flex-direction:column; align-items:flex-end; gap:2px; }
+.spike-tf-row { display:flex; gap:3px; flex-wrap:wrap; justify-content:flex-end; }
+.stf { font-size:8px; font-weight:bold; padding:1px 4px; border-radius:2px; letter-spacing:.3px; }
+.stf.buy  { background:rgba(0,212,168,.15); color:var(--green); border:1px solid rgba(0,212,168,.25); }
+.stf.sell { background:rgba(255,61,106,.15); color:var(--red);   border:1px solid rgba(255,61,106,.25); }
+.volsrc { font-size:8px; padding:1px 4px; border-radius:2px; }
+.volsrc.pending_block { background:rgba(245,197,24,.12); color:var(--yellow); border:1px solid rgba(245,197,24,.2); }
+.volsrc.market_surge  { background:rgba(0,188,212,.12); color:var(--cyan);   border:1px solid rgba(0,188,212,.2); }
+.volsrc.unknown       { color:var(--dim); }
+
+/* MISC */
+.sbadge { display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:3px; font-size:11px; font-weight:bold; }
+.sbadge.buy  { background:rgba(0,212,168,.18); color:var(--green); border:1px solid rgba(0,212,168,.35); }
+.sbadge.sell { background:rgba(255,61,106,.18); color:var(--red);   border:1px solid rgba(255,61,106,.35); }
+.tpos { display:inline-flex; align-items:center; gap:3px; padding:2px 6px; border-radius:3px; font-size:10px; font-weight:bold; }
+.tpos.long  { background:rgba(0,212,168,.15); color:var(--green); }
+.tpos.short { background:rgba(255,61,106,.15); color:var(--red); }
+.bsbar { display:inline-flex; height:8px; border-radius:2px; overflow:hidden; width:48px; gap:1px; }
+.bsbar-b { background:rgba(0,212,168,.6); }
+.bsbar-s { background:rgba(255,61,106,.6); }
+.g{color:var(--green)} .r{color:var(--red)} .y{color:var(--yellow)}
+.b{color:var(--blue)}  .o{color:var(--orange)} .d{color:var(--dim)}
+
+/* ── FULLSCREEN OVERLAY ── */
+.fs-overlay {
+  position:fixed; top:0; left:0; width:100vw; height:100vh;
+  background:var(--bg); z-index:9999;
+  overflow:hidden;
+}
+.fs-overlay .tv-canvas {
+  position:absolute; top:0; left:0;
+  width:100%; height:100%;
+  cursor:crosshair;
+}
+.fs-close {
+  position:fixed; top:12px; right:16px;
+  background:rgba(13,18,33,0.85); border:1px solid var(--border); color:var(--text);
+  font-size:20px; width:38px; height:38px; border-radius:6px; cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  z-index:10001; backdrop-filter:blur(6px);
+  transition:all .15s;
+}
+.fs-close:hover { background:rgba(36,48,80,0.9); color:var(--red); }
+.fs-sym {
+  position:fixed; top:14px; left:50%; transform:translateX(-50%);
+  font-size:15px; font-weight:bold; color:var(--cyan); z-index:10001;
+  background:rgba(8,12,24,0.7); padding:4px 16px; border-radius:6px;
+  backdrop-filter:blur(6px); letter-spacing:1px;
+}
+</style>
+</head>
+<body>
+
+<div id="hdr">
+  <div class="logo">VOL MONITOR</div>
+  <div class="sep">|</div>
+  <div class="btc-box">
+    <div class="btc-lbl">BTC/USDT</div>
+    <div id="btc-price">-</div>
+    <div id="btc-dir" class="neutral">NEUTRAL</div>
+  </div>
+  <div class="sep">|</div>
+  <div class="chip">Pairs <b id="s-pairs">0</b></div>
+  <div class="chip">Spikes <b id="s-spikes">0</b></div>
+  <div class="chip">Pos <b id="s-pos">0</b></div>
+  <div class="chip">Next <b id="s-ref">-</b></div>
+  <div id="status-wrap">
+    <div class="dot loading" id="ws-dot"></div>
+    <span id="ws-lbl">Connecting...</span>
+  </div>
+</div>
+
+<div id="fbar">
+  <span class="ftag">24h Vol > $5M</span>
+  <span class="ftag">30m |Body| >= 1%</span>
+  <span class="ftag">Spike >= 10x</span>
+  <span class="ftag">Trail Stop 30%</span>
+  <span class="ftag">BTC +/-5 candles</span>
+  <span class="prof-chip" id="prof-chip">Profit: <span id="prof-data">-</span></span>
+  <span id="fsum">Waiting...</span>
+</div>
+
+<div id="pos-panel">
+  <div class="pan-hdr"><div class="pan-dot"></div>Virtual Positions <span id="pos-entry-tfs" style="font-size:9px;color:var(--dim);font-weight:normal;"></span></div>
+  <div id="pos-grid"></div>
+</div>
+
+<div id="main">
+  <table class="mtbl">
+    <colgroup>
+      <col style="width:24px"><col style="width:28px"><col style="width:80px"><col style="width:90px">
+      <col style="width:56px"><col style="width:64px">
+      <col style="width:130px">
+      <col style="width:36px">
+      <col style="width:120px">
+      <col style="width:66px"><col style="width:60px">
+    </colgroup>
+    <thead><tr>
+      <th class="l">#</th><th class="l" style="font-size:7px">DEPTH</th><th class="l">Symbol</th><th>Price</th>
+      <th>24h</th><th>30m</th>
+      <th>TF Ratios (1m/5m/15m/30m)</th>
+      <th>B/S</th>
+      <th>Spike Alert</th>
+      <th>Pos</th><th>P&L</th>
+    </tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<script>
+'use strict';
+
+/* ── FORMAT HELPERS ── */
+const fmt = {
+  price(v) {
+    if (!v && v !== 0) return '-';
+    if (v >= 10000) return v.toLocaleString('en-US', {maximumFractionDigits:1});
+    if (v >= 1)     return v.toFixed(3);
+    if (v >= 0.01)  return v.toFixed(5);
+    return v.toFixed(8);
+  },
+  vol(v) {
+    if (!v) return '-';
+    if (v >= 1e9) return (v/1e9).toFixed(2)+'B';
+    if (v >= 1e6) return (v/1e6).toFixed(2)+'M';
+    if (v >= 1e3) return (v/1e3).toFixed(1)+'K';
+    return v.toFixed(0);
+  },
+  pct(v, d) {
+    if (v == null || isNaN(v)) return '-';
+    d = d || 2;
+    return (v >= 0 ? '+' : '') + v.toFixed(d) + '%';
+  },
+  cd(ms) {
+    const s = Math.max(0, Math.round(ms/1000));
+    return `${Math.floor(s/3600)}h ${Math.floor((s%3600)/60)}m ${s%60}s`;
+  },
+  ratio(v) {
+    if (!v || isNaN(v)) return '-';
+    if (v >= 100) return v.toFixed(0)+'x';
+    return v.toFixed(1)+'x';
+  },
+  mult(v) {
+    if (v >= 100) return v.toFixed(0)+'x';
+    return v.toFixed(1)+'x';
+  },
+};
+const clr = v => v > 0 ? 'g' : v < 0 ? 'r' : 'd';
+const TF_ORDER = ['1m','5m','15m','30m'];
+
+/* ── STATE ── */
+let lastSpikeTime = {};
+let retryDelay    = 1500;
+let expandedDepth = {};
+
+let lastPriceData = {};
+let btcDir = 'neutral';
+let chartView = {};  // { sym: { offset, zoom } }
+let isDragging = {};
+let dragStartY = {};
+let dragStartOffset = {};
+var depthCache = {};
+var priceCache = {};
+
+/* ── EVENT DELEGATION ── */
+document.addEventListener('click', function(e) {
+  // Depth toggle button
+  const toggleBtn = e.target.closest('.depth-toggle-btn');
+  if (toggleBtn) {
+    e.stopPropagation();
+    const sym = toggleBtn.getAttribute('data-sym');
+    if (!sym) return;
+    expandedDepth[sym] = !expandedDepth[sym];
+    const depthRow = document.querySelector('tr[data-depth-sym="' + sym + '"]');
+    if (depthRow) depthRow.classList.toggle('open', expandedDepth[sym]);
+    toggleBtn.classList.toggle('open', expandedDepth[sym]);
+    toggleBtn.textContent = expandedDepth[sym] ? '▼' : '▶';
+    return;
+  }
+
+  // Fullscreen button
+  const fsBtn = e.target.closest('.fs-btn');
+  if (fsBtn) {
+    e.stopPropagation();
+    const sym = fsBtn.getAttribute('data-fs-sym');
+    if (sym) fullscreenDepth(sym);
+    return;
+  }
+});
+
+/* ── CANVAS WHEEL ZOOM + DRAG PAN (delegated) ── */
+document.addEventListener('wheel', function(e) {
+  const canvas = e.target.closest('.tv-canvas');
+  if (!canvas) return;
+  e.preventDefault();
+  const raw = canvas.id.replace('dc-', '');
+  // Skip fullscreen canvas — it has its own wheel handler with correct sym
+  if (raw === 'fs') return;
+  const sym = raw;
+  if (!depthCache[sym]) return;
+  const cv = getChartView(sym);
+  const delta = e.deltaY > 0 ? -0.15 : 0.15;
+  cv.zoom = Math.max(0.2, Math.min(10, cv.zoom + delta));
+  drawTVChart(canvas, depthCache[sym], priceCache[sym]);
+}, { passive: false });
+
+document.addEventListener('mousedown', function(e) {
+  const canvas = e.target.closest('.tv-canvas');
+  if (!canvas) return;
+  const sym = canvas.id.replace('dc-', '');
+  if (!depthCache[sym]) return;
+  isDragging[sym] = true;
+  dragStartY[sym] = e.clientY;
+  dragStartOffset[sym] = getChartView(sym).offset;
+});
+
+document.addEventListener('mousemove', function(e) {
+  for (const sym of Object.keys(isDragging)) {
+    if (!isDragging[sym]) continue;
+    const dy = (e.clientY - dragStartY[sym]) / 200;
+    const cv = getChartView(sym);
+    cv.offset = Math.max(-1, Math.min(1, (dragStartOffset[sym] || 0) + dy));
+    const canvas = document.getElementById('dc-' + sym);
+    if (canvas && depthCache[sym]) {
+      drawTVChart(canvas, depthCache[sym], priceCache[sym]);
+    }
+    // Also update fs
+    const fsCanvas = document.getElementById('dc-fs');
+    if (fsCanvas && fsSym === sym && depthCache[sym]) {
+      drawTVChart(fsCanvas, depthCache[sym], priceCache[sym]);
+    }
+  }
+});
+
+document.addEventListener('mouseup', function() {
+  for (const sym of Object.keys(isDragging)) isDragging[sym] = false;
+});
+
+/* ── WEBSOCKET ── */
+function connect() {
+  const ws = new WebSocket('ws://localhost:8765/ws');
+  ws.onopen = () => { retryDelay = 1500; };
+  ws.onmessage = e => {
+    try { render(JSON.parse(e.data)); } catch(_) {}
+  };
+  ws.onclose = ws.onerror = () => {
+    setStatus('loading', `Offline - retry ${(retryDelay/1000).toFixed(1)}s`);
+    setTimeout(connect, retryDelay);
+    retryDelay = Math.min(retryDelay * 1.5, 15000);
+  };
+}
+
+function setStatus(kind, text) {
+  const dot = document.getElementById('ws-dot');
+  const lbl = document.getElementById('ws-lbl');
+  if (dot) dot.className = 'dot ' + kind;
+  if (lbl) lbl.textContent = text;
+}
+
+/* ── ONE-TIME TABLE BUILD ── */
+var tableBuilt = false;
+
+function buildTableOnce(pairs) {
+  if (tableBuilt) return;
+  const tbody = document.getElementById('tbody');
+  let html = '';
+  let pairCount = 0;
+
+  for (const pair of pairs) {
+    const sym = pair.sym;
+    const isBTC = sym === 'BTCUSDT';
+    ++pairCount;
+
+    const rowCls = isBTC ? 'r-btc' : '';
+    html += `
+<tr class="${rowCls}" data-sym="${sym}">
+  <td class="l d" style="font-size:10px" data-col="num">${pairCount}</td>
+  <td class="l"><button class="depth-toggle-btn" data-sym="${sym}">▶</button></td>
+  <td class="l" data-col="sym"><span class="sym-name"></span><span class="d">/U</span></td>
+  <td data-col="price"></td>
+  <td data-col="chg"></td>
+  <td data-col="body"></td>
+  <td style="text-align:left" data-col="tfRatios"></td>
+  <td style="text-align:left" data-col="bsbar"></td>
+  <td style="text-align:left" data-col="spike"></td>
+  <td style="text-align:left" data-col="pos"></td>
+  <td data-col="pnl"></td>
+</tr>
+<tr class="depth-row" data-depth-sym="${sym}" id="depth-${sym}">
+  <td colspan="11">
+    <div class="depth-wrap">
+      <div>
+        <div class="depth-hdr">
+          <span>${sym} Depth Chart (top 20)</span>
+          <button class="fs-btn" data-fs-sym="${sym}">⛶ Full Screen</button>
+        </div>
+        <canvas class="tv-canvas" id="dc-${sym}" width="640" height="220"></canvas>
+      </div>
+      <div class="depth-stats" id="ds-${sym}">
+        <div class="ds-row"><span>Bid Wall:</span><span class="ds-v g" id="d-bid-${sym}">-</span></div>
+        <div class="ds-row"><span>Ask Wall:</span><span class="ds-v r" id="d-ask-${sym}">-</span></div>
+        <div class="ds-row"><span>B/A Ratio:</span><span class="ds-v" id="d-ratio-${sym}">-</span></div>
+        <div class="ds-row ds-spread"><span>Spread:</span><span class="ds-v" id="d-spread-${sym}">-</span></div>
+        <div class="ds-hint">🖱 Scroll to zoom · Drag to pan</div>
+      </div>
+    </div>
+  </td>
+</tr>`;
+  }
+
+  tbody.innerHTML = html || '<tr><td colspan="11" style="text-align:center;padding:40px;color:var(--dim)">No pairs yet...</td></tr>';
+  tableBuilt = true;
+}
+
+/* ── MAIN RENDER ── */
+function render(d) {
+  if (!d || !d.pairs) return;
+  setStatus(d.status, d.statusText);
+  btcDir = d.btcDir;
+
+  // Build table ONCE
+  if (!tableBuilt) buildTableOnce(d.pairs);
+
+  // Header chips
+  document.getElementById('btc-price').textContent = '$' + fmt.price(d.btcPrice);
+  const dirEl = document.getElementById('btc-dir');
+  dirEl.className = d.btcDir;
+  dirEl.textContent = d.btcDir === 'bullish' ? '▲ BULLISH' : d.btcDir === 'bearish' ? '▼ BEARISH' : 'NEUTRAL';
+
+  let spikeCount = 0, activePos = 0;
+  d.pairs.forEach(p => {
+    const tfs = p.tfData || {};
+    for (const tf of TF_ORDER) {
+      if (tfs[tf] && tfs[tf].spike) { spikeCount++; break; }
+    }
+    if (p.vpos && !p.vpos.closed) activePos++;
+  });
+
+  document.getElementById('s-pairs').textContent  = d.pairs.length;
+  document.getElementById('s-spikes').textContent = spikeCount;
+  document.getElementById('s-pos').textContent    = activePos;
+  if (d.nextRefresh) {
+    document.getElementById('s-ref').textContent =
+      fmt.cd((d.nextRefresh - Date.now()/1000) * 1000);
+  }
+  const fs = d.filterStats;
+  if (fs) {
+    document.getElementById('fsum').textContent =
+      `${fs.total} -> ${fs.after_vol} vol -> ${fs.after_mov} filtered`;
+  }
+
+  renderProfitStats(d.profitStats);
+
+  // Update cells IN PLACE — never touch DOM structure
+  const tbody = document.getElementById('tbody');
+  const rows = tbody.children;
+  const pairMap = {};
+  for (const p of d.pairs) pairMap[p.sym] = p;
+
+  let rowIdx = 0;
+  for (let ri = 0; ri < rows.length; ri += 2) {
+    const mainRow = rows[ri];
+    if (!mainRow || mainRow.classList.contains('divrow')) { ri--; continue; }
+    const sym = mainRow.getAttribute('data-sym');
+    if (!sym) continue;
+    const pair = pairMap[sym];
+    if (!pair) continue;
+
+    ++rowIdx;
+    const cells = mainRow.cells;
+    if (cells.length < 11) continue;
+
+    // Update ALL cells
+    const spikeType = getSpikeType(pair);
+    const isFresh = isNewSpike(pair);
+    const isBTC = sym === 'BTCUSDT';
+
+    // Row num
+    cells[0].textContent = rowIdx;
+
+    // Toggle button state
+    const toggleBtn = cells[1].querySelector('.depth-toggle-btn');
+    if (toggleBtn) {
+      const isOpen = !!expandedDepth[sym];
+      toggleBtn.classList.toggle('open', isOpen);
+      toggleBtn.textContent = isOpen ? '▼' : '▶';
+    }
+
+    // Symbol name
+    const symName = cells[2]?.querySelector('.sym-name');
+    const symShort = sym.replace('USDT', '');
+    if (symName) {
+      symName.textContent = symShort;
+      symName.style.color = isBTC ? 'var(--blue)'
+        : spikeType ? (spikeType === 'buy' ? 'var(--green)' : 'var(--red)')
+        : 'var(--text)';
+    }
+
+    // Row highlighting
+    let newCls = isBTC ? 'r-btc' : '';
+    if (!isBTC && spikeType) {
+      newCls = 'r-' + spikeType + (isFresh ? ' fresh' : '');
+    }
+    if (mainRow.className !== newCls) mainRow.className = newCls;
+
+    // Price
+    cells[3].innerHTML = fmt.price(pair.price);
+
+    // 24h
+    cells[4].innerHTML = '<span class="' + clr(pair.change24h) + '">' + fmt.pct(pair.change24h) + '</span>';
+
+    // 30m body
+    const bodyPct = (pair.avg30mBody || 0) * 100 * (pair.avg30mDir || 1);
+    cells[5].innerHTML = '<span class="' + (bodyPct >= 0 ? 'g' : 'r') + '">' + fmt.pct(bodyPct) + '</span>';
+
+    // TF Ratios
+    const td = pair.tfData || {};
+    let tfHtml = '<div class="tf-ratios">';
+    for (const tf of TF_ORDER) {
+      const tfi = td[tf];
+      const r = tfi ? tfi.ratio : 0;
+      let cls = 'normal';
+      if (tfi && tfi.spike) cls = tfi.spike.type + '-spike';
+      else if (r >= 3) cls = 'elevated';
+      const val = tfi && tfi.ratio ? fmt.ratio(tfi.ratio) : '-';
+      tfHtml += '<span class="tf-ratio"><span class="tf-lbl">' + tf + '</span><span class="tf-val ' + cls + '">' + val + '</span></span>';
+    }
+    tfHtml += '</div>';
+    cells[6].innerHTML = tfHtml;
+
+    // Buy/Sell bar
+    const tf1 = td['1m'];
+    let bPct = 50;
+    if (tf1 && (tf1.bvol > 0 || tf1.svol > 0)) {
+      const bv = tf1.bvol || 0.001;
+      const sv = tf1.svol || 0.001;
+      bPct = Math.round(bv / (bv + sv) * 100);
+    }
+    cells[7].innerHTML = '<div class="bsbar"><div class="bsbar-b" style="width:' + bPct + '%"></div><div class="bsbar-s" style="width:' + (100-bPct) + '%"></div></div>';
+
+    // Spike column
+    const spikeTfs = [];
+    const volSources = new Set();
+    for (const tf of TF_ORDER) {
+      const s = td[tf] && td[tf].spike;
+      if (s) {
+        spikeTfs.push(tf);
+        if (s.volSource) volSources.add(s.volSource);
+      }
+    }
+    if (spikeTfs.length > 0) {
+      const arrows = { buy: '▲', sell: '▼' };
+      let inner = '<div class="spike-tf-row">';
+      for (const tf of spikeTfs) {
+        const s = td[tf].spike;
+        const a = arrows[s.type] || '';
+        inner += '<span class="stf ' + s.type + '">' + tf + a + ' ' + fmt.mult(s.mult) + '</span>';
+      }
+      inner += '</div>';
+      if (volSources.size) {
+        const vs = volSources.has('pending_block') ? 'pending_block' : 'market_surge';
+        const vsLabel = vs === 'pending_block' ? '▣ Pending Block' : '⚡ Market Surge';
+        inner += '<span class="volsrc ' + vs + '">' + vsLabel + '</span>';
+      }
+      cells[8].innerHTML = '<div class="spike-cell">' + inner + '</div>';
+    } else {
+      cells[8].innerHTML = '<span class="d">-</span>';
+    }
+
+    // Position
+    const vpos = pair.vpos;
+    if (vpos) {
+      if (!vpos.closed) {
+        cells[9].innerHTML = '<span class="tpos ' + vpos.dir + '">' + (vpos.dir === 'long' ? '▲ LONG' : '▼ SHORT') + '</span>';
+        cells[10].innerHTML = '<span class="' + clr(vpos.pnl) + '" title="After 4% fee ×2 + 20x lev">' + fmt.pct(vpos.pnl) + '</span>';
+      } else {
+        cells[9].innerHTML = '<span class="d" style="font-style:italic">' + vpos.dir.toUpperCase() + '</span>';
+        cells[10].innerHTML = '<span class="' + clr(vpos.closedPnl) + '" title="After 4% fee ×2 + 20x lev">' + fmt.pct(vpos.closedPnl) + ' ✓</span>';
+      }
+    } else {
+      cells[9].innerHTML = '<span class="d">-</span>';
+      cells[10].innerHTML = '<span class="d">-</span>';
+    }
+
+    // Depth row state
+    const depthRow = rows[ri + 1];
+    if (depthRow && depthRow.classList.contains('depth-row')) {
+      const isOpen = !!expandedDepth[sym];
+      depthRow.classList.toggle('open', isOpen);
+    }
+  }
+
+  renderPositions(d.pairs, d.closedPositions || []);
+  updateDepthCharts(d.pairs);
+}
+
+function renderProfitStats(ps) {
+  const el = document.getElementById('prof-data');
+  if (!ps || !Object.keys(ps).length) {
+    if (el) el.textContent = '-';
+    return;
+  }
+  const parts = [];
+  for (const tf of TF_ORDER) {
+    const s = ps[tf];
+    if (!s) continue;
+    const c = s.winRate >= 60 ? 'g' : s.winRate >= 40 ? 'y' : 'r';
+    parts.push('<span class="ptf"><span class="d">' + tf + '</span> <span class="' + c + ' pct">' + s.winRate + '%</span><span class="d">(' + s.trades + ')</span></span>');
+  }
+  if (el) el.innerHTML = parts.length ? parts.join('') : '-';
+}
+
+function hasSpike(pair) {
+  const td = pair.tfData || {};
+  for (const tf of TF_ORDER) {
+    if (td[tf] && td[tf].spike) return true;
+  }
+  return false;
+}
+
+function getSpikeType(pair) {
+  const td = pair.tfData || {};
+  for (const tf of TF_ORDER) {
+    const s = td[tf]?.spike;
+    if (s) return s.type;
+  }
+  return null;
+}
+
+function isNewSpike(pair) {
+  const td = pair.tfData || {};
+  for (const tf of TF_ORDER) {
+    const s = td[tf]?.spike;
+    if (s) {
+      const key = pair.sym + tf;
+      if ((lastSpikeTime[key] || 0) !== s.time + s.mult) {
+        lastSpikeTime[key] = s.time + s.mult;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/* ── FULLSCREEN ── */
+var fsSym = null;
+
+function fullscreenDepth(sym) {
+  const existing = document.querySelector('.fs-overlay');
+  if (existing) existing.remove();
+
+  fsSym = sym;
+
+  const overlay = document.createElement('div');
+  overlay.className = 'fs-overlay';
+
+  const label = document.createElement('div');
+  label.className = 'fs-sym';
+  label.textContent = sym + ' Depth Chart  (scroll=zoom, drag=pan)';
+
+  const closeBtn = document.createElement('button');
+  const X = String.fromCharCode(10005);
+  closeBtn.className = 'fs-close';
+  closeBtn.textContent = X;
+  closeBtn.onclick = function() { fsSym = null; if (overlay._fsResizeCleanup) overlay._fsResizeCleanup(); overlay.remove(); };
+
+  const bigCanvas = document.createElement('canvas');
+  bigCanvas.className = 'tv-canvas';
+  bigCanvas.id = 'dc-fs';
+  // No hardcoded width/height — CSS fills the viewport;
+  // drawTVChart uses getBoundingClientRect + dpr for proper HD sizing.
+
+  overlay.appendChild(label);
+  overlay.appendChild(closeBtn);
+  overlay.appendChild(bigCanvas);
+  document.body.appendChild(overlay);
+
+  // Hover handler
+  overlay.addEventListener('mousemove', function(e) {
+    const cc = bigCanvas;
+    const dd = cc._tvData;
+    if (!dd) return;
+    const rect = cc.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const dpr = window.devicePixelRatio || 1;
+    const ctx = cc.getContext('2d');
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const margin = dd.margin, visMin = dd.visMin, visMax = dd.visMax;
+    const plotW = dd.plotW, plotH = dd.plotH, w = dd.w, h = dd.h;
+    const priceAtY = visMin + (1 - (my - margin.top) / plotH) * (visMax - visMin);
+
+    if (mx >= margin.left && mx <= margin.left + plotW &&
+        my >= margin.top && my <= margin.top + plotH) {
+      ctx.fillStyle = 'rgba(8,12,24,0.92)';
+      ctx.fillRect(0, h - 22, w, 22);
+
+      let nearBid = null, nearAsk = null;
+      for (var i = 0; i < dd.bids.length; i++) {
+        var p = dd.bids[i][0], q = dd.bids[i][1];
+        if (Math.abs(p - priceAtY) < (nearBid ? Math.abs(p - priceAtY) : Infinity))
+          nearBid = { price: p, vol: q };
+      }
+      for (var i2 = 0; i2 < dd.asks.length; i2++) {
+        var p2 = dd.asks[i2][0], q2 = dd.asks[i2][1];
+        if (Math.abs(p2 - priceAtY) < (nearAsk ? Math.abs(p2 - priceAtY) : Infinity))
+          nearAsk = { price: p2, vol: q2 };
+      }
+
+      ctx.fillStyle = '#c8d4ea';
+      ctx.font = '9px Consolas';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+
+      var parts = [];
+      if (nearBid) parts.push('Bid: ' + fmt.price(nearBid.price) + ' (' + fmt.vol(nearBid.vol) + ')');
+      if (nearAsk) parts.push('Ask: ' + fmt.price(nearAsk.price) + ' (' + fmt.vol(nearAsk.vol) + ')');
+      ctx.fillText(parts.join('  |  '), 8, h - 11);
+    }
+    ctx.restore();
+  });
+
+  // Wheel zoom on fullscreen
+  bigCanvas.addEventListener('wheel', function(e) {
+    e.preventDefault();
+    var cv = getChartView(sym);
+    var delta = e.deltaY > 0 ? -0.15 : 0.15;
+    cv.zoom = Math.max(0.2, Math.min(10, cv.zoom + delta));
+    if (depthCache[sym]) drawTVChart(bigCanvas, depthCache[sym], priceCache[sym]);
+  }, { passive: false });
+
+  // Drag pan on fullscreen
+  bigCanvas.addEventListener('mousedown', function(e) {
+    isDragging[sym] = true;
+    dragStartY[sym] = e.clientY;
+    dragStartOffset[sym] = getChartView(sym).offset;
+  });
+  bigCanvas.addEventListener('mousemove', function(e) {
+    if (!isDragging[sym]) return;
+    var dy = (e.clientY - dragStartY[sym]) / 200;
+    var cv = getChartView(sym);
+    cv.offset = Math.max(-1, Math.min(1, (dragStartOffset[sym] || 0) + dy));
+    if (depthCache[sym]) drawTVChart(bigCanvas, depthCache[sym], priceCache[sym]);
+  });
+  document.addEventListener('mouseup', function() { isDragging[sym] = false; });
+
+  // Draw
+  if (depthCache[sym]) drawTVChart(bigCanvas, depthCache[sym], priceCache[sym]);
+
+  // Resize handler — redraw on window resize for proper fill
+  function _onFsResize() {
+    if (document.querySelector('.fs-overlay') && depthCache[sym]) {
+      drawTVChart(bigCanvas, depthCache[sym], priceCache[sym]);
+    }
+  }
+  window.addEventListener('resize', _onFsResize);
+  // Clean up resize listener when overlay is removed
+  overlay._fsResizeCleanup = function() {
+    window.removeEventListener('resize', _onFsResize);
+  };
+}
+function getChartView(sym) {
+  if (!chartView[sym]) chartView[sym] = { offset: 0, zoom: 1.0 };
+  return chartView[sym];
+}
+
+function drawTVChart(canvasEl, depth, currentPrice) {
+  if (!canvasEl || !depth) return;
+  const sym = canvasEl.id.replace('dc-', '').replace('-fs', '');
+  const cv = getChartView(sym);
+  const isFS = (canvasEl.id === 'dc-fs');
+
+  // Use bidBare/askBare if available (all levels), else bids/asks (filtered)
+  let bidsAll = depth.bidBare || depth.bids || [];
+  let asksAll = depth.askBare || depth.asks || [];
+  if (!bidsAll.length && !asksAll.length) return;
+
+  const dpr = window.devicePixelRatio || 1;
+  // Get actual CSS display size (handles CSS-driven sizing for fullscreen)
+  const rect = canvasEl.getBoundingClientRect();
+  const w = Math.round(rect.width);
+  const h = Math.round(rect.height);
+  if (w < 20 || h < 20) return;
+
+  // Pin CSS size for inline row canvases so setting canvasEl.width
+  // (which changes the HTML attribute) doesn't cause runaway growth
+  // on high-dpr screens. Fullscreen canvas keeps CSS 100% for resize.
+  if (!isFS) {
+    canvasEl.style.width = w + 'px';
+    canvasEl.style.height = h + 'px';
+  }
+
+  // Set internal resolution to displaySize × devicePixelRatio for sharp rendering
+  if (canvasEl.width !== w * dpr || canvasEl.height !== h * dpr) {
+    canvasEl.width = w * dpr;
+    canvasEl.height = h * dpr;
+  }
+
+  const ctx = canvasEl.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.scale(dpr, dpr);
+
+  // Build full price range from ALL levels
+  const allP = [...bidsAll.map(b => b[0]), ...asksAll.map(a => a[0])].sort((a,b) => a-b);
+  if (!allP.length) return;
+  const dataMin = allP[0];
+  const dataMax = allP[allP.length-1];
+  const dataRange = dataMax - dataMin || 1;
+
+  // Apply zoom: higher zoom = tighter range around current price
+  const zoom = Math.max(0.2, cv.zoom);
+  const zoomedRange = dataRange / zoom;
+
+  // Apply offset (-1 to 1) to shift visible window
+  const offset = Math.max(-1, Math.min(1, cv.offset || 0));
+
+  // Visible price range
+  const midPrice = currentPrice > dataMin && currentPrice < dataMax ? currentPrice : (dataMin + dataMax) / 2;
+  const halfRange = zoomedRange / 2;
+  let visMin = midPrice - halfRange + offset * dataRange * 0.5;
+  let visMax = midPrice + halfRange + offset * dataRange * 0.5;
+
+  // Clamp visible range
+  const totalMin = dataMin - dataRange * 0.1;
+  const totalMax = dataMax + dataRange * 0.1;
+  if (visMin < totalMin) { visMax += totalMin - visMin; visMin = totalMin; }
+  if (visMax > totalMax) { visMin -= visMax - totalMax; visMax = totalMax; }
+  if (visMax - visMin < 0.0001) { visMin = midPrice * 0.999; visMax = midPrice * 1.001; }
+
+  // Filter levels to visible range only
+  const visiblePad = (visMax - visMin) * 0.05;
+  const bids = bidsAll.filter(b => b[0] >= visMin - visiblePad && b[0] <= visMax + visiblePad).sort((a,b) => b[0]-a[0]);
+  const asks = asksAll.filter(a => a[0] >= visMin - visiblePad && a[0] <= visMax + visiblePad).sort((a,b) => a[0]-b[0]);
+
+  const margin = { top: 24, bottom: 24, left: 60, right: 60 };
+  const plotW = w - margin.left - margin.right;
+  const plotH = h - margin.top - margin.bottom;
+  const center = margin.left + plotW / 2;
+
+  const maxBarW = plotW / 2 - 10;
+  const allVols = [...bids.map(b => b[1]), ...asks.map(a => a[1])];
+  const maxVol = Math.max(...allVols, 0.0001);
+
+  function yPos(p) { return margin.top + (1 - (p - visMin) / (visMax - visMin)) * plotH; }
+  function xBarLen(vol) { return (vol / maxVol) * maxBarW; }
+
+  ctx.clearRect(0, 0, w, h);
+
+  // BG
+  const bgGrad = ctx.createLinearGradient(0, margin.top, 0, margin.top + plotH);
+  bgGrad.addColorStop(0, 'rgba(8,12,24,0.95)');
+  bgGrad.addColorStop(1, 'rgba(13,18,33,0.95)');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(margin.left, margin.top, plotW, plotH);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(26,36,56,0.4)';
+  ctx.lineWidth = 1;
+  const gridLines = 6;
+  for (let i = 0; i <= gridLines; i++) {
+    const p = visMin + (visMax - visMin) * i / gridLines;
+    const yy = yPos(p);
+    ctx.beginPath(); ctx.moveTo(margin.left, yy); ctx.lineTo(margin.left + plotW, yy); ctx.stroke();
+    ctx.fillStyle = '#4a5a7a';
+    ctx.font = '8px Consolas';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fmt.price(p), margin.left - 5, yy);
+  }
+
+  // Draw ASK bars (red, right)
+  for (const [price, vol] of asks) {
+    const yy = yPos(price);
+    const barW = xBarLen(vol);
+    const alpha = 0.3 + 0.5 * (vol / maxVol);
+    ctx.fillStyle = 'rgba(255,61,106,' + alpha + ')';
+    ctx.fillRect(center, yy - 4, barW, 8);
+    ctx.strokeStyle = 'rgba(255,61,106,' + (alpha + 0.2) + ')';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(center, yy - 4, barW, 8);
+    ctx.fillStyle = '#4a5a7a';
+    ctx.font = '7px Consolas';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fmt.vol(vol), center + barW + 3, yy);
+  }
+
+  // Draw BID bars (green, left)
+  for (const [price, vol] of bids) {
+    const yy = yPos(price);
+    const barW = xBarLen(vol);
+    const alpha = 0.3 + 0.5 * (vol / maxVol);
+    ctx.fillStyle = 'rgba(0,212,168,' + alpha + ')';
+    ctx.fillRect(center - barW, yy - 4, barW, 8);
+    ctx.strokeStyle = 'rgba(0,212,168,' + (alpha + 0.2) + ')';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(center - barW, yy - 4, barW, 8);
+    ctx.fillStyle = '#4a5a7a';
+    ctx.font = '7px Consolas';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fmt.vol(vol), center - barW - 3, yy);
+  }
+
+  // Center line (current price)
+  if (currentPrice > 0 && currentPrice >= visMin && currentPrice <= visMax) {
+    const cy = yPos(currentPrice);
+    ctx.strokeStyle = '#3d8eff';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(margin.left, cy); ctx.lineTo(margin.left + plotW, cy); ctx.stroke();
+
+    ctx.fillStyle = '#3d8eff';
+    ctx.beginPath();
+    ctx.moveTo(center, cy - 5);
+    ctx.lineTo(center + 5, cy);
+    ctx.lineTo(center, cy + 5);
+    ctx.lineTo(center - 5, cy);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#3d8eff';
+    ctx.font = 'bold 9px Consolas';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(fmt.price(currentPrice), center, cy - 6);
+  } else if (currentPrice > 0) {
+    // Show "off-screen" indicator
+    ctx.fillStyle = '#3d8eff';
+    ctx.font = '8px Consolas';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    const dir = currentPrice < visMin ? '▼ below' : '▲ above';
+    ctx.fillText('Price ' + dir + ' ' + fmt.price(currentPrice), margin.left + 4, margin.top + plotH - 4);
+  }
+
+  // Center vertical line
+  ctx.strokeStyle = 'rgba(61,142,255,0.15)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 3]);
+  ctx.beginPath(); ctx.moveTo(center, margin.top); ctx.lineTo(center, margin.top + plotH); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Zoom indicator
+  ctx.fillStyle = '#4a5a7a';
+  ctx.font = '8px Consolas';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(sym + '  zoom:' + zoom.toFixed(1) + 'x', w - margin.right, margin.top + plotH - 2);
+
+  // Store hover data
+  canvasEl._tvData = { bids, asks, visMin, visMax, margin, plotW, plotH, center, w, h };
+}
+
+/* ── DEPTH CHART HOVER (delegated) ── */
+/* ── POSITIONS PANEL ── */
+function renderPositions(pairs, closedLog) {
+  const panel  = document.getElementById('pos-panel');
+  const grid   = document.getElementById('pos-grid');
+  const active = pairs.map(p => p.vpos).filter(v => v && !v.closed);
+
+  if (!active.length && !closedLog.length) {
+    panel.style.display = 'none';
+    return;
+  }
+  panel.style.display = 'block';
+
+  const tfsEl = document.getElementById('pos-entry-tfs');
+  const activeTfs = new Set();
+  active.forEach(p => (p.entryTfs || []).forEach(t => activeTfs.add(t)));
+  tfsEl.textContent = activeTfs.size ? 'Entry TFs: [' + [...activeTfs].join(', ') + ']' : '';
+
+  let html = '';
+  pairs.forEach(pair => {
+    const pos = pair.vpos;
+    if (!pos || pos.closed) return;
+    const peakPnl = pos.peakPnl != null ? pos.peakPnl : pos.pnl;
+    const trailPts = 30;
+    const pnlDrawdown = peakPnl - (pos.pnl || 0);
+    const prog = Math.min(100, Math.max(0, trailPts > 0 ? pnlDrawdown / trailPts * 100 : 0));
+    const dur = Math.round((Date.now()/1000 - pos.openTime) / 60);
+    const entryTfStr = (pos.entryTfs || []).join(', ');
+    const trailRemaining = Math.max(0, trailPts - pnlDrawdown);
+
+    html += `
+<div class="pcard ${pos.dir}">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <span style="color:${pos.dir==='long'?'var(--green)':'var(--red)'};font-weight:bold">
+      ${pair.sym.replace('USDT','')}/USDT
+    </span>
+    <span class="pb ${pos.dir}">${pos.dir==='long'?'▲ LONG':'▼ SHORT'}</span>
+  </div>
+  <div class="prow"><span>Entry <span style="color:var(--text)">${fmt.price(pos.entry)}</span></span><span>Now <span style="color:var(--text)">${fmt.price(pos.current)}</span></span></div>
+  <div class="prow"><span>Peak PnL <span class="g">${fmt.pct(peakPnl)}</span></span><span>${dur}m open</span></div>
+  <div class="prow">Entry TFs: <span style="color:var(--cyan)">${entryTfStr}</span></div>
+  <div class="ppnl ${clr(pos.pnl)}" title="After 4% fee + 20x lev: ${fmt.pct(pos.pnl)}">${fmt.pct(pos.pnl)}</div>
+  <div class="prow" style="font-size:8px;color:var(--dim)">Gross: ${fmt.pct(pos.rawPnl)} | Fee: 4%×2 | Lev: 20x</div>
+  <div class="tbar-bg"><div class="tbar-fill" style="width:${prog}%"></div></div>
+  <div class="tbar-lbl" style="color:var(--text)">${pnlDrawdown.toFixed(1)}pp / ${trailPts}pp ${trailRemaining > 0 ? '(stop at '+fmt.pct(peakPnl-trailPts)+')' : '(STOP TRIGGERED)'}</div>
+</div>`;
+  });
+
+  closedLog.forEach(p => {
+    const dur = p.closeTime && p.openTime ? Math.round((p.closeTime - p.openTime) / 60) : '?';
+    const entryTfStr = (p.entryTfs || []).join(', ');
+    html += `
+<div class="pcard closed-card">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <span class="d" style="font-weight:bold">${p.sym.replace('USDT','')}/USDT</span>
+    <span class="pb cls">CLOSED</span>
+  </div>
+  <div class="prow">${p.dir.toUpperCase()} - ${dur}m - ${p.closeReason||''}</div>
+  <div class="prow">Entry TFs: <span style="color:var(--dim);font-size:9px">${entryTfStr}</span></div>
+  <div class="ppnl ${clr(p.closedPnl)}" title="After 4% fee + 20x lev: ${fmt.pct(p.closedPnl)}">${fmt.pct(p.closedPnl)}</div>
+  <div class="prow" style="font-size:8px;color:var(--dim)">Fee adj: 4%×2 | Lev: 20x | ${p.rawPnl != null ? 'Gross: '+fmt.pct(p.rawPnl) : ''}</div>
+</div>`;
+  });
+
+  grid.innerHTML = html;
+}
+
+/* ── UPDATE DEPTH CHARTS ── */
+function updateDepthCharts(pairs) {
+  for (const pair of pairs) {
+    const depth = pair.depth;
+    const sym   = pair.sym;
+    const price = pair.price || 0;
+
+    // Update cache
+    if (depth) {
+      depthCache[sym] = depth;
+      priceCache[sym] = price;
+    }
+
+    // Only draw if row is open
+    if (!expandedDepth[sym]) continue;
+    if (!depthCache[sym]) continue;
+
+    // Update stats panel
+    const d = depthCache[sym];
+    const bidEl = document.getElementById('d-bid-' + sym);
+    const askEl = document.getElementById('d-ask-' + sym);
+    const ratioEl = document.getElementById('d-ratio-' + sym);
+    const spreadEl = document.getElementById('d-spread-' + sym);
+
+    if (bidEl) bidEl.textContent = d.bidTotal ? fmt.vol(d.bidTotal) : '-';
+    if (askEl) askEl.textContent = d.askTotal ? fmt.vol(d.askTotal) : '-';
+    if (ratioEl) {
+      const bt = d.bidTotal || 0;
+      const at = d.askTotal || 0;
+      ratioEl.textContent = (bt > 0 && at > 0) ? (bt / at).toFixed(2) : '-';
+      ratioEl.style.color = bt > at ? 'var(--green)' : 'var(--red)';
+    }
+    if (spreadEl && price > 0 && d.bids && d.bids.length && d.asks && d.asks.length) {
+      const bestBid = d.bids[0][0];
+      const bestAsk = d.asks[0][0];
+      if (bestBid > 0 && bestAsk > 0) {
+        spreadEl.textContent = fmt.price(bestAsk - bestBid) + ' (' + ((bestAsk - bestBid) / bestBid * 100).toFixed(3) + '%)';
+      }
+    }
+
+    // Draw chart on the row canvas
+    const canvas = document.getElementById('dc-' + sym);
+    if (canvas) {
+      drawTVChart(canvas, depthCache[sym], priceCache[sym]);
+    }
+
+    // Also draw on fullscreen canvas if active
+    if (fsSym === sym) {
+      const fsCanvas = document.getElementById('dc-fs');
+      if (fsCanvas) drawTVChart(fsCanvas, depthCache[sym], priceCache[sym]);
+    }
+  }
+}
+
+/* ── BOOT ── */
+connect();
+</script>
+</body>
+</html>
